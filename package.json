@@ -1,0 +1,8 @@
+{
+  "name": "focusspot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FocusSpot — społecznościowa mapa miejsc do nauki",
+  "scripts": { "start": "node scripts/serve.mjs 8080" },
+  "license": "UNLICENSED"
+}

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161c">
+  <meta name="description" content="FocusSpot — społecznościowa mapa miejsc do nauki w Polsce.">
+  <title>FocusSpot — mapa miejsc do nauki</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2314161c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23d9ff3f' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23d9ff3f'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip" href="#list">Przejdź do listy miejsc</a>
+
+  <header class="top">
+    <a class="brand" href="./" aria-label="FocusSpot — strona główna">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><circle cx="16" cy="16" r="7" fill="none" stroke="#d9ff3f" stroke-width="3"/><circle cx="16" cy="16" r="2.5" fill="#d9ff3f"/></svg>
+      <span>FocusSpot</span>
+    </a>
+
+    <form id="searchForm" class="search" role="search" autocomplete="off">
+      <label class="sr" for="q">Szukaj miejsca, miasta lub okolicy</label>
+      <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Miasto, dzielnica lub nazwa miejsca" role="combobox"
+             aria-expanded="false" aria-controls="suggest" aria-autocomplete="list" enterkeyhint="search">
+      <ul id="suggest" class="suggest" role="listbox" aria-label="Podpowiedzi" hidden></ul>
+    </form>
+
+    <div class="top-actions">
+      <button id="nearbyBtn" class="btn ghost" type="button" title="Pokaż miejsca w mojej okolicy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+        <span>W pobliżu</span>
+      </button>
+      <button id="loginBtn" class="icon-btn login-btn" type="button" aria-label="Zaloguj się" title="Zaloguj się">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+      </button>
+      <button id="addBtn" class="btn primary" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Dodaj miejsce</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="demo-banner" id="demoBanner" role="note">
+    <strong>Wersja demonstracyjna.</strong>
+    <span class="long">Wpisy z etykietą „Przykład” są wymyślone. Wpisy „Ze strony uczelni” opisują prawdziwe miejsca — sprawdź źródło przed wyjściem.</span>
+    <span class="short">„Przykład” = wpis wymyślony; „Ze strony uczelni” = prawdziwe miejsce.</span>
+    <button type="button" class="linklike" id="aboutBtn">Jak to działa?</button>
+  </div>
+
+  <div class="filters" role="group" aria-label="Filtry">
+    <div class="chips" id="chips"></div>
+    <label class="sr" for="typeFilter">Typ miejsca</label>
+    <select id="typeFilter" class="chip-select">
+      <option value="">Wszystkie typy</option>
+    </select>
+    <button type="button" id="clearFilters" class="linklike" hidden>Wyczyść filtry</button>
+  </div>
+
+  <main class="layout" id="layout" data-view="map">
+    <section class="list-panel" id="listPanel" aria-label="Lista miejsc">
+      <div class="list-head">
+        <p id="resultCount" class="count" aria-live="polite">Wczytywanie…</p>
+        <button type="button" id="areaChip" class="area-chip" hidden>
+          <span id="areaName"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          <span class="sr">Pokaż całą Polskę</span>
+        </button>
+      </div>
+      <ul id="list" class="list" tabindex="-1"></ul>
+      <div id="emptyState" class="empty" hidden></div>
+      <div id="listLoading" class="loading-list" aria-hidden="true">
+        <div class="sk"></div><div class="sk"></div><div class="sk"></div>
+      </div>
+    </section>
+
+    <section class="map-panel" id="mapPanel" aria-label="Mapa miejsc">
+      <div id="map" class="map"></div>
+      <div id="mapStatus" class="map-status" role="status">
+        <div class="spinner" aria-hidden="true"></div>
+        <p>Wczytywanie mapy…</p>
+      </div>
+      <div id="pickBanner" class="pick-banner" hidden role="status">
+        <span>Kliknij na mapie, gdzie jest to miejsce</span>
+        <button type="button" class="btn small" id="pickCancel">Anuluj</button>
+      </div>
+
+      <button type="button" id="cloudBtn" class="cloud-btn" aria-expanded="false" aria-controls="cloudPanel">
+        <svg viewBox="0 0 48 32" aria-hidden="true"><path d="M13 29h24a9 9 0 0 0 1-17.9A12 12 0 0 0 15.4 8 10.5 10.5 0 0 0 13 29Z"/></svg>
+        <span>Chmura nauki</span>
+      </button>
+      <div id="cloudPanel" class="cloud-panel" hidden role="region" aria-label="Chmura nauki">
+        <div class="cloud-head">
+          <h2>Chmura nauki</h2>
+          <button type="button" class="icon-btn" id="cloudClose" aria-label="Zamknij Chmurę nauki">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
+        </div>
+        <p class="cloud-intro">Krótkie wskazówki o skutecznej nauce. Przy każdej podajemy źródło i siłę dowodów.</p>
+        <div class="tip-track" id="tipTrack" tabindex="0" aria-label="Wskazówki"></div>
+        <div class="tip-nav">
+          <button type="button" class="btn small ghost" id="tipPrev" aria-label="Poprzednia wskazówka">‹ Poprzednia</button>
+          <span id="tipPos" class="tip-pos"></span>
+          <button type="button" class="btn small ghost" id="tipNext" aria-label="Następna wskazówka">Następna ›</button>
+        </div>
+      </div>
+    </section>
+
+    <aside id="detail" class="detail" hidden aria-labelledby="detailTitle" tabindex="-1"></aside>
+  </main>
+
+  <nav class="view-toggle" aria-label="Widok">
+    <button type="button" data-view="map" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg>Mapa
+    </button>
+    <button type="button" data-view="list" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lista
+    </button>
+  </nav>
+
+  <!-- Add place -->
+  <dialog id="addDialog" class="dlg" aria-labelledby="addTitle">
+    <form id="addForm" method="dialog" novalidate>
+      <header class="dlg-head">
+        <h2 id="addTitle">Zaproponuj nowe miejsce</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="hint">Propozycja trafi do weryfikacji. W wersji demo zapisuje się tylko w tej przeglądarce.</p>
+        <div class="grid2">
+          <label class="fld full">Nazwa miejsca *<input name="name" required maxlength="100"></label>
+          <label class="fld">Miasto *<input name="city" required maxlength="60" list="cityList"></label>
+          <label class="fld">Dzielnica / okolica<input name="district" maxlength="60"></label>
+          <label class="fld full">Adres *<input name="address" required maxlength="120" placeholder="ulica i numer"></label>
+          <label class="fld">Typ miejsca *
+            <select name="type" required>
+              <option value="">Wybierz…</option>
+              <option value="library">Biblioteka</option><option value="cafe">Kawiarnia</option>
+              <option value="coworking">Coworking</option><option value="campus">Przestrzeń uczelniana</option>
+              <option value="other">Inne</option>
+            </select>
+          </label>
+          <label class="fld">Godziny otwarcia<input name="hours" maxlength="120" placeholder="np. pn–pt 8–20"></label>
+        </div>
+
+        <fieldset class="fs">
+          <legend>Lokalizacja na mapie *</legend>
+          <div class="loc-row">
+            <button type="button" class="btn small" id="pickOnMap">Wskaż na mapie</button>
+            <span id="locInfo" class="muted">Nie wybrano — możesz też użyć środka miasta.</span>
+          </div>
+          <input type="hidden" name="lat"><input type="hidden" name="lng">
+        </fieldset>
+
+        <div class="grid2">
+          <fieldset class="fs">
+            <legend>Koszty</legend>
+            <label class="opt"><input type="radio" name="cost" value="free" checked> Bezpłatnie</label>
+            <label class="opt"><input type="radio" name="cost" value="purchase_expected"> Wypada coś kupić</label>
+            <label class="opt"><input type="radio" name="cost" value="paid"> Płatne</label>
+            <label class="fld">Szczegóły<input name="costNote" maxlength="120" placeholder="np. karnet dzienny"></label>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>Dostęp</legend>
+            <label class="opt"><input type="radio" name="access" value="open" checked> Bez legitymacji</label>
+            <label class="opt"><input type="radio" name="access" value="student_id"> Legitymacja studencka</label>
+            <label class="opt"><input type="radio" name="access" value="other"> Inne uprawnienie</label>
+            <label class="fld">Szczegóły<input name="accessNote" maxlength="120"></label>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>Tryb nauki</legend>
+            <label class="opt"><input type="radio" name="mode" value="solo"> Samemu</label>
+            <label class="opt"><input type="radio" name="mode" value="group"> W grupie</label>
+            <label class="opt"><input type="radio" name="mode" value="both" checked> Oba</label>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>Udogodnienia</legend>
+            <label class="opt"><input type="checkbox" name="wifi"> Wi-Fi</label>
+            <label class="opt"><input type="checkbox" name="sockets"> Gniazdka</label>
+            <label class="opt"><input type="checkbox" name="quiet"> Cisza</label>
+            <label class="opt"><input type="checkbox" name="accessible"> Dostępne dla osób z niepełnosprawnościami</label>
+          </fieldset>
+        </div>
+        <label class="fld">Notatka dla innych (krótko)<textarea name="note" rows="2" maxlength="280"></textarea></label>
+        <p id="addError" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn ghost" data-close>Anuluj</button>
+        <button type="submit" class="btn primary" id="addSubmit">Wyślij propozycję</button>
+      </footer>
+    </form>
+  </dialog>
+  <datalist id="cityList"></datalist>
+
+  <!-- Correction -->
+  <dialog id="fixDialog" class="dlg" aria-labelledby="fixTitle">
+    <form id="fixForm" method="dialog">
+      <header class="dlg-head">
+        <h2 id="fixTitle">Zaproponuj poprawkę</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="hint" id="fixPlace"></p>
+        <label class="fld">Co poprawić?
+          <select name="field" required>
+            <option value="hours">Godziny otwarcia</option><option value="cost">Koszty</option>
+            <option value="access">Dostęp / legitymacja</option><option value="mode">Tryb nauki</option>
+            <option value="amenities">Udogodnienia</option><option value="location">Adres lub lokalizacja</option>
+            <option value="name">Nazwa</option><option value="note">Notatka</option>
+          </select>
+        </label>
+        <label class="fld">Aktualna informacja *<textarea name="value" rows="3" required maxlength="400" placeholder="np. od listopada otwarte do 22:00"></textarea></label>
+        <p id="fixError" class="form-error" role="alert" hidden></p>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn ghost" data-close>Anuluj</button>
+        <button type="submit" class="btn primary">Wyślij poprawkę</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Report -->
+  <dialog id="reportDialog" class="dlg" aria-labelledby="reportTitle">
+    <form id="reportForm" method="dialog">
+      <header class="dlg-head">
+        <h2 id="reportTitle">Zgłoś problem</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="hint" id="reportPlace"></p>
+        <fieldset class="fs">
+          <legend>Co się nie zgadza?</legend>
+          <label class="opt"><input type="radio" name="kind" value="closed" checked> Miejsce jest zamknięte</label>
+          <label class="opt"><input type="radio" name="kind" value="outdated"> Dane są nieaktualne</label>
+          <label class="opt"><input type="radio" name="kind" value="other"> Inny błąd</label>
+        </fieldset>
+        <label class="fld">Szczegóły (opcjonalnie)<textarea name="comment" rows="3" maxlength="400"></textarea></label>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn ghost" data-close>Anuluj</button>
+        <button type="submit" class="btn danger">Wyślij zgłoszenie</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- About -->
+  <dialog id="aboutDialog" class="dlg" aria-labelledby="aboutTitle">
+    <form method="dialog">
+      <header class="dlg-head">
+        <h2 id="aboutTitle">Jak działa FocusSpot</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="dlg-body prose">
+        <p>FocusSpot to społecznościowa mapa miejsc do nauki: bibliotek, kawiarni, coworków i przestrzeni uczelnianych w całej Polsce.</p>
+        <p><strong>To wersja demonstracyjna.</strong> Wpisy z etykietą „Przykład” (adresy „ul. Przykładowa”, „ul. Testowa”…) są wymyślone na potrzeby testów — nie odwiedzaj ich.</p>
+        <p>Wpisy „Ze strony uczelni” opisują prawdziwe miejsca na podstawie oficjalnych stron (linki w szczegółach). Czego źródło nie podaje, oznaczamy jako „Brak danych”.</p>
+        <p>Przy każdej informacji widać, kiedy ktoś ją ostatnio potwierdził. Dane starsze niż ok. pół roku oznaczamy jako „mogą być nieaktualne”.</p>
+        <p>Twoje propozycje, poprawki, zgłoszenia i oceny zapisują się na razie tylko w tej przeglądarce. Po podłączeniu backendu trafią do moderacji.</p>
+      </div>
+      <footer class="dlg-foot"><button type="button" class="btn primary" data-close>Rozumiem</button></footer>
+    </form>
+  </dialog>
+
+  <!-- Photo viewer -->
+  <dialog id="photoDialog" class="dlg photo-dlg" aria-label="Zdjęcie">
+    <form method="dialog">
+      <button type="submit" class="icon-btn photo-close" aria-label="Zamknij zdjęcie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <img id="photoView" alt="Powiększone zdjęcie miejsca">
+    </form>
+  </dialog>
+
+  <!-- Login (placeholder until a backend with auth is connected) -->
+  <dialog id="loginDialog" class="dlg" aria-labelledby="loginTitle">
+    <form method="dialog">
+      <header class="dlg-head">
+        <h2 id="loginTitle">Zaloguj się</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="dlg-body">
+        <p class="hint">Logowanie pojawi się po podłączeniu backendu. Pozwoli zapisywać ulubione miejsca, podpisywać opinie i synchronizować je między urządzeniami.</p>
+        <label class="fld">E-mail<input type="email" disabled placeholder="twoj@email.pl"></label>
+        <button type="button" class="btn primary" disabled style="width:100%;margin-top:8px">Wyślij link do logowania</button>
+        <p class="muted" style="margin-top:12px">Na razie korzystasz z FocusSpot bez konta — Twoje wpisy zapisują się w tej przeglądarce.</p>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript><p class="noscript">FocusSpot wymaga włączonej obsługi JavaScriptu.</p></noscript>
+  <script>
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        var d = document.createElement('div');
+        d.className = 'file-warning';
+        d.innerHTML = '<h2>Uruchom FocusSpot przez serwer</h2><p>Plik otwarto bezpośrednio z dysku (file://), a przeglądarka blokuje wtedy skrypty aplikacji.</p><p><b>Na Macu:</b> zamknij tę kartę i kliknij dwukrotnie plik <b>Uruchom FocusSpot.command</b> w folderze projektu.</p><p>Albo w Terminalu: <code>cd ~/Sites/focusspot &amp;&amp; python3 -m http.server 8080</code>, potem otwórz <code>http://localhost:8080</code>.</p>';
+        document.body.appendChild(d);
+      });
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
