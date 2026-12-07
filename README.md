@@ -1,5 +1,7 @@
 # FocusSpot
 
+> Wersja online: [navir8.github.io/FocusSpot](https://navir8.github.io/FocusSpot/)
+
 Społecznościowa mapa miejsc do nauki — biblioteki, kawiarnie, coworki i przestrzenie uczelniane w całej Polsce.
 
 > **Wersja demonstracyjna.** Wpisy w `js/data/seed-places.js` opisują prawdziwe miejsca na podstawie stron uczelni (z linkami do źródeł; czego źródło nie podaje, jest `null` = „Brak danych”). Wpisy w `js/data/demo-places.js` są wymyślone (adresy typu „ul. Przykładowa”), a aplikacja oznacza je jako „Przykład”. To nie są prawdziwe, zweryfikowane miejsca.
